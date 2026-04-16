@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>PromoLink | Ofertas inteligentes</title>
+  <!-- Tailwind + Fonts + Inter -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,600;14..32,700;14..32,800;14..32,900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #FDFBF7; }
+    .scrollbar-hide::-webkit-scrollbar { display: none; }
+    .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+    .line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .animate-spin { animation: spin 0.8s linear infinite; }
+    @keyframes float-badge { 0% { transform: translateY(0px); } 50% { transform: translateY(-3px); } 100% { transform: translateY(0px); } }
+    .badge-float { animation: float-badge 2s ease-in-out infinite; }
+    .shadow-neo { box-shadow: 5px 5px 0px 0px #171717; transition: all 0.1s ease; }
+    .shadow-neo-sm { box-shadow: 3px 3px 0px 0px #171717; }
+    .shadow-neo:hover, .shadow-neo-sm:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0px 0px #171717; }
+    .card-hover { transition: transform 0.2s ease, box-shadow 0.2s ease; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 8px 8px 0px 0px #171717 !important; }
+    .toast-slide { animation: slideInRight 0.3s cubic-bezier(0.2, 0.9, 0.4, 1.1); }
+    @keyframes slideInRight { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: translateX(0); } }
+    .modal-backdrop { backdrop-filter: blur(4px); background: rgba(0,0,0,0.4); }
+    .platform-badge { transition: all 0.2s ease; }
+    .platform-badge:hover { transform: scale(1.05); }
+  </style>
+</head>
+<body>
+  <div id="app" class="relative"></div>
+
+<script>
+// ============================================================
+// PLATFORM DETECTION & STYLES (Shopee, Amazon, Shein, TikTok, etc)
+// ============================================================
+const PLATFORMS = {
+  shopee: { name: 'Shopee', icon: '🛍️', color: '#EE4D2D', bg: '#FFF0ED', text: '#C13B1F', domain: 'shopee.com.br' },
+  amazon: { name: 'Amazon', icon: '📦', color: '#FF9900', bg: '#FFF5E6', text: '#C46F00', domain: 'amazon.com.br' },
+  shein: { name: 'Shein', icon: '👗', color: '#000000', bg: '#F0F0F0', text: '#2D2D2D', domain: 'shein.com' },
+  tiktok: { name: 'TikTok Shop', icon: '🎵', color: '#000000', bg: '#E8F4FD', text: '#1A5D8F', domain: 'tiktok.com' },
+  mercado: { name: 'Mercado Livre', icon: '🟡', color: '#FFE600', bg: '#FFFCE8', text: '#8B7A00', domain: 'mercadolivre.com.br' },
+  magalu: { name: 'Magalu', icon: '🟣', color: '#B2006A', bg: '#FCE6F4', text: '#8B004F', domain: 'magazineluiza.com.br' },
+  aliexpress: { name: 'AliExpress', icon: '🌐', color: '#FF6B00', bg: '#FFF0E6', text: '#CC5500', domain: 'aliexpress.com' },
+  other: { name: 'Outra Loja', icon: '🏷️', color: '#6B7280', bg: '#F3F4F6', text: '#4B5563', domain: '' }
+};
+
+function detectPlatform(url) {
+  if (!url) return PLATFORMS.other;
+  const lowerUrl = url.toLowerCase();
+  if (lowerUrl.includes('shopee')) return PLATFORMS.shopee;
+  if (lowerUrl.includes('amazon')) return PLATFORMS.amazon;
+  if (lowerUrl.includes('shein')) return PLATFORMS.shein;
+  if (lowerUrl.includes('tiktok')) return PLATFORMS.tiktok;
+  if (lowerUrl.includes('mercadolivre')) return PLATFORMS.mercado;
+  if (lowerUrl.includes('magazineluiza')) return PLATFORMS.magalu;
+  if (lowerUrl.includes('aliexpress')) return PLATFORMS.aliexpress;
+  return PLATFORMS.other;
+}
+
+// ============================================================
+// LOCAL STORAGE (offline-first, works without backend)
+// ============================================================
+let state = {
+  page: 'home',            // home, add, profile, detail
+  user: null,
+  isLoggedIn: false,
+  promotions: [],
+  categories: [],
+  selectedCategory: null,
+  searchQuery: '',
+  loading: false,
+  error: '',
+  toast: { message: '', type: '' },
+  currentPromotion: null,
+  myPromotions: [],
+  form: { title: '', description: '', link: '', price: '', store: '', category: '', imageUrl: '', expiresAt: '' }
+};
+
+// Default categories
+const DEFAULT_CATEGORIES = [
+  { category_id: 'cat_electronics', name: 'Eletrônicos', icon: '📱' },
+  { category_id: 'cat_fashion', name: 'Moda', icon: '👕' },
+  { category_id: 'cat_home', name: 'Casa & Decoração', icon: '🏠' },
+  { category_id: 'cat_food', name: 'Alimentos', icon: '🍔' },
+  { category_id: 'cat_sports', name: 'Esportes', icon: '⚽' },
+  { category_id: 'cat_beauty', name: 'Beleza', icon: '💄' },
+  { category_id: 'cat_books', name: 'Livros', icon: '📚' },
+  { category_id: 'cat_toys', name: 'Brinquedos', icon: '🧸' },
+  { category_id: 'cat_other', name: 'Outros', icon: '🔖' }
+];
+
+const CATEGORY_STYLE = {
+  cat_electronics: { bg: '#D9F0FF', border: '#005F73', text: '#0A3D44' },
+  cat_fashion: { bg: '#FFE2E2', border: '#B23C1C', text: '#7A2E0F' },
+  cat_home: { bg: '#E3F9E6', border: '#2B6E3C', text: '#1A4F2A' },
+  cat_food: { bg: '#FFF0D9', border: '#C25D00', text: '#8B3D00' },
+  cat_sports: { bg: '#DBF0FF', border: '#1F6392', text: '#0E4262' },
+  cat_beauty: { bg: '#FDE9FF', border: '#9B4B8C', text: '#6A2F5E' },
+  cat_books: { bg: '#E8E6FF', border: '#3C3C9E', text: '#232366' },
+  cat_toys: { bg: '#FFF2D4', border: '#B87C00', text: '#785200' },
+  cat_other: { bg: '#F0F0F0', border: '#5A5A5E', text: '#3A3A3E' },
+};
+
+const getCatStyle = (id) => CATEGORY_STYLE[id] || CATEGORY_STYLE.cat_other;
+const getCatName = (id) => { const c = state.categories.find(x => x.category_id === id); return c ? c.name : id?.replace('cat_', '') || 'Outro'; };
+const getCatIcon = (id) => { const c = state.categories.find(x => x.category_id === id); return c ? c.icon : '🔖'; };
+
+// ============================================================
+// LOCAL STORAGE FUNCTIONS
+// ============================================================
+function saveToLocalStorage() {
+  localStorage.setItem('promolink_promotions', JSON.stringify(state.promotions));
+  localStorage.setItem('promolink_user', JSON.stringify(state.user));
+  localStorage.setItem('promolink_logged', state.isLoggedIn);
+}
+
+function loadFromLocalStorage() {
+  const savedPromos = localStorage.getItem('promolink_promotions');
+  if (savedPromos) state.promotions = JSON.parse(savedPromos);
+  
+  const savedUser = localStorage.getItem('promolink_user');
+  if (savedUser) state.user = JSON.parse(savedUser);
+  
+  const savedLogged = localStorage.getItem('promolink_logged');
+  if (savedLogged === 'true') state.isLoggedIn = true;
+  
+  state.categories = DEFAULT_CATEGORIES;
+  
+  // Add sample promotions if empty
+  if (state.promotions.length === 0) {
+    state.promotions = getSamplePromotions();
+    saveToLocalStorage();
+  }
+}
+
+function getSamplePromotions() {
+  const now = new Date();
+  const nextWeek = new Date(now.getTime() + 7*24*60*60*1000);
+  const nextMonth = new Date(now.getTime() + 30*24*60*60*1000);
+  
+  return [
+    { promotion_id: '1', title: 'iPhone 15 Promoção Relâmpago', description: 'Apple iPhone 15 128GB - Oferta imperdível!', link: 'https://amazon.com.br/iphone15', price: 4999.99, store: 'Amazon', category: 'cat_electronics', image_base64: '', expires_at: nextWeek.toISOString(), user_id: 'sample', created_at: new Date().toISOString() },
+    { promotion_id: '2', title: 'Vestido Shein Verão', description: 'Vestido floral com 50% OFF', link: 'https://shein.com/dress123', price: 89.90, store: 'Shein', category: 'cat_fashion', image_base64: '', expires_at: nextMonth.toISOString(), user_id: 'sample', created_at: new Date().toISOString() },
+    { promotion_id: '3', title: 'Fone Bluetooth JBL', description: 'JBL Tune 510BT com até 40h de bateria', link: 'https://shopee.com.br/jbl510bt', price: 199.90, store: 'Shopee', category: 'cat_electronics', image_base64: '', expires_at: nextWeek.toISOString(), user_id: 'sample', created_at: new Date().toISOString() },
+    { promotion_id: '4', title: 'Smart TV Samsung 50"', description: '4K UHD com HDR, Oferta de Black Friday', link: 'https://mercadolivre.com.br/tv50', price: 2499.99, store: 'Mercado Livre', category: 'cat_electronics', image_base64: '', expires_at: nextMonth.toISOString(), user_id: 'sample', created_at: new Date().toISOString() },
+    { promotion_id: '5', title: 'Maquiagem Completa', description: 'Kit com 10 produtos - 30% OFF no TikTok Shop', link: 'https://tiktok.com/makeupkit', price: 149.90, store: 'TikTok Shop', category: 'cat_beauty', image_base64: '', expires_at: nextMonth.toISOString(), user_id: 'sample', created_at: new Date().toISOString() }
+  ];
+}
+
+// ============================================================
+// TOAST NOTIFICATION
+// ============================================================
+function showToast(message, type = 'success') {
+  state.toast = { message, type };
+  render();
+  setTimeout(() => { state.toast = { message: '', type: '' }; render(); }, 3500);
+}
+
+// ============================================================
+// AUTHENTICATION (simple local)
+// ============================================================
+function login(email, password) {
+  if (email && password) {
+    state.user = { user_id: 'user_' + Date.now(), email: email, name: email.split('@')[0] };
+    state.isLoggedIn = true;
+    state.myPromotions = state.promotions.filter(p => p.user_id === state.user.user_id);
+    saveToLocalStorage();
+    showToast(`Bem-vindo, ${state.user.name}!`, 'success');
+    return true;
+  }
+  return false;
+}
+
+function logout() {
+  if (confirm('Deseja sair?')) {
+    state.isLoggedIn = false;
+    state.user = null;
+    state.myPromotions = [];
+    saveToLocalStorage();
+    showToast('Você saiu da conta', 'info');
+    render();
+  }
+}
+
+function handleAuth(e) {
+  e.preventDefault();
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-password').value;
+  
+  if (!email || !password) {
+    state.error = 'Preencha e-mail e senha';
+    render();
+    return;
+  }
+  
+  if (login(email, password)) {
+    state.page = 'home';
+    state.error = '';
+    loadMyPromotions();
+    render();
+  } else {
+    state.error = 'Erro ao fazer login';
+    render();
+  }
+}
+
+// ============================================================
+// PROMOTION FUNCTIONS
+// ============================================================
+function loadMyPromotions() {
+  if (state.isLoggedIn && state.user) {
+    state.myPromotions = state.promotions.filter(p => p.user_id === state.user.user_id);
+  } else {
+    state.myPromotions = [];
+  }
+}
+
+function handleSearch() {
+  const q = state.searchQuery.trim().toLowerCase();
+  if (!q && !state.selectedCategory) {
+    loadFromLocalStorage();
+    render();
+    return;
+  }
+  
+  let filtered = JSON.parse(localStorage.getItem('promolink_promotions') || '[]');
+  if (filtered.length === 0) filtered = state.promotions;
+  
+  if (q) {
+    filtered = filtered.filter(p => 
+      p.title.toLowerCase().includes(q) || 
+      (p.description && p.description.toLowerCase().includes(q)) ||
+      (p.store && p.store.toLowerCase().includes(q))
+    );
+  }
+  
+  if (state.selectedCategory) {
+    filtered = filtered.filter(p => p.category === state.selectedCategory);
+  }
+  
+  state.promotions = filtered;
+  render();
+}
+
+function filterByCategory(catId) {
+  state.selectedCategory = catId;
+  if (catId) {
+    const allPromos = JSON.parse(localStorage.getItem('promolink_promotions') || '[]');
+    state.promotions = allPromos.filter(p => p.category === catId);
+  } else {
+    loadFromLocalStorage();
+  }
+  render();
+}
+
+function handleCreatePromo(e) {
+  e.preventDefault();
+  const f = state.form;
+  
+  if (!f.title.trim() || !f.link.trim()) {
+    state.error = 'Título e link são obrigatórios';
+    render();
+    return;
+  }
+  
+  if (f.link && !f.link.match(/^https?:\/\//i)) {
+    state.error = 'Link deve começar com http:// ou https://';
+    render();
+    return;
+  }
+  
+  const newPromo = {
+    promotion_id: Date.now().toString(),
+    title: f.title.trim(),
+    description: f.description || null,
+    link: f.link.trim(),
+    price: f.price ? parseFloat(f.price) : null,
+    store: f.store || detectPlatform(f.link).name,
+    category: f.category || 'cat_other',
+    image_base64: f.imageUrl || null,
+    expires_at: f.expiresAt || null,
+    user_id: state.user?.user_id || 'anonymous',
+    created_at: new Date().toISOString()
+  };
+  
+  const allPromos = JSON.parse(localStorage.getItem('promolink_promotions') || '[]');
+  allPromos.unshift(newPromo);
+  localStorage.setItem('promolink_promotions', JSON.stringify(allPromos));
+  
+  state.promotions = allPromos;
+  state.form = { title: '', description: '', link: '', price: '', store: '', category: '', imageUrl: '', expiresAt: '' };
+  state.error = '';
+  
+  showToast('Promoção criada com sucesso! 🚀', 'success');
+  state.page = 'home';
+  loadMyPromotions();
+  render();
+}
+
+function deletePromo(id) {
+  if (!confirm('Excluir esta promoção permanentemente?')) return;
+  
+  const allPromos = JSON.parse(localStorage.getItem('promolink_promotions') || '[]');
+  const filtered = allPromos.filter(p => p.promotion_id !== id);
+  localStorage.setItem('promolink_promotions', JSON.stringify(filtered));
+  
+  state.promotions = filtered;
+  state.myPromotions = state.myPromotions.filter(p => p.promotion_id !== id);
+  showToast('Promoção removida', 'info');
+  render();
+}
+
+function navigate(page, param = null) {
+  state.page = page;
+  state.error = '';
+  
+  if (page === 'home') {
+    loadFromLocalStorage();
+  } else if (page === 'profile') {
+    loadMyPromotions();
+  } else if (page === 'detail' && param) {
+    const allPromos = JSON.parse(localStorage.getItem('promolink_promotions') || '[]');
+    state.currentPromotion = allPromos.find(p => p.promotion_id === param);
+    if (!state.currentPromotion) {
+      showToast('Promoção não encontrada', 'error');
+      navigate('home');
+      return;
+    }
+  } else if (page === 'add') {
+    // reset form
+    state.form = { title: '', description: '', link: '', price: '', store: '', category: '', imageUrl: '', expiresAt: '' };
+  }
+  render();
+}
+
+// Helper: detect platform on link change
+function updatePlatformPreview() {
+  const linkInput = document.getElementById('promo-link');
+  if (linkInput) {
+    const platform = detectPlatform(linkInput.value);
+    const previewSpan = document.getElementById('platform-preview');
+    if (previewSpan) {
+      previewSpan.innerHTML = `${platform.icon} ${platform.name}`;
+      previewSpan.style.background = platform.bg;
+      previewSpan.style.color = platform.text;
+    }
+  }
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>]/g, function(m) {
+    if (m === '&') return '&amp;';
+    if (m === '<') return '&lt;';
+    if (m === '>') return '&gt;';
+    return m;
+  });
+}
+
+// ============================================================
+// RENDER FUNCTIONS
+// ============================================================
+function render() {
+  const app = document.getElementById('app');
+  const pages = {
+    home: renderHome,
+    add: renderAdd,
+    profile: renderProfile,
+    detail: renderDetail
+  };
+  
+  if (!state.isLoggedIn) {
+    app.innerHTML = renderAuth();
+    const toastHTML = state.toast.message ? renderToast() : '';
+    if (toastHTML) app.innerHTML += toastHTML;
+    return;
+  }
+  
+  const content = (pages[state.page] || renderHome)();
+  const toastHTML = state.toast.message ? renderToast() : '';
+  const navHTML = renderNavbar();
+  app.innerHTML = `${navHTML}${content}${toastHTML}`;
+  
+  // attach platform preview listener after render
+  setTimeout(() => {
+    const linkInput = document.getElementById('promo-link');
+    if (linkInput) {
+      linkInput.addEventListener('input', updatePlatformPreview);
+      updatePlatformPreview();
+    }
+  }, 0);
+}
+
+function renderToast() {
+  const bg = state.toast.type === 'success' ? 'bg-emerald-600' : (state.toast.type === 'error' ? 'bg-red-600' : 'bg-zinc-800');
+  const icon = state.toast.type === 'success' ? '✓' : (state.toast.type === 'error' ? '⚠️' : 'ℹ️');
+  return `<div class="fixed bottom-24 left-4 right-4 z-50 flex justify-center pointer-events-none"><div class="toast-slide ${bg} text-white px-5 py-3 rounded-2xl shadow-neo border-2 border-black flex items-center gap-3 text-sm font-bold max-w-sm pointer-events-auto">${icon} <span>${state.toast.message}</span></div></div>`;
+}
+
+function renderNavbar() {
+  return `
+  <div class="sticky top-0 z-40 bg-white border-b-2 border-black">
+    <div class="max-w-7xl mx-auto px-5 py-3 flex justify-between items-center">
+      <h1 onclick="navigate('home')" class="text-2xl font-black tracking-tighter cursor-pointer">PromoLink</h1>
+      <div class="flex gap-2">
+        <button onclick="navigate('home')" class="px-4 py-2 rounded-full font-bold text-sm ${state.page === 'home' ? 'bg-[#BEF264] shadow-neo-sm' : 'hover:bg-gray-100'}">🏠 Início</button>
+        <button onclick="navigate('add')" class="px-4 py-2 rounded-full font-bold text-sm ${state.page === 'add' ? 'bg-[#BEF264] shadow-neo-sm' : 'hover:bg-gray-100'}">✨ Criar</button>
+        <button onclick="navigate('profile')" class="px-4 py-2 rounded-full font-bold text-sm ${state.page === 'profile' ? 'bg-[#BEF264] shadow-neo-sm' : 'hover:bg-gray-100'}">👤 Perfil</button>
+        <button onclick="logout()" class="px-4 py-2 rounded-full font-bold text-sm bg-red-100 hover:bg-red-200">🚪 Sair</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderAuth() {
+  return `
+  <div class="min-h-screen bg-[#FDFBF7] flex items-center justify-center p-5">
+    <div class="w-full max-w-md">
+      <div class="text-center mb-8">
+        <div class="w-24 h-24 mx-auto mb-5 bg-gradient-to-br from-[#BEF264] to-[#9AE85A] border-2 border-black rounded-2xl flex items-center justify-center shadow-neo">
+          <span class="text-5xl">🔗</span>
+        </div>
+        <h1 class="text-5xl font-black tracking-tighter text-black">PromoLink</h1>
+        <p class="text-zinc-500 font-semibold mt-2">Acesse e compartilhe ofertas</p>
+      </div>
+      <form onsubmit="handleAuth(event)" class="space-y-5">
+        <div><label class="block text-xs font-extrabold text-black tracking-wide mb-1">E-MAIL</label><input id="auth-email" type="email" placeholder="ola@promolink.com" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl focus:outline-none focus:ring-2 focus:ring-[#BEF264]"></div>
+        <div><label class="block text-xs font-extrabold text-black tracking-wide mb-1">SENHA</label><input id="auth-password" type="password" placeholder="qualquer senha" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl focus:outline-none focus:ring-2 focus:ring-[#BEF264]"></div>
+        ${state.error ? `<div class="bg-red-100 border-2 border-red-600 rounded-xl p-3 text-red-800 font-semibold text-sm">${state.error}</div>` : ''}
+        <button type="submit" class="w-full bg-[#BEF264] border-2 border-black rounded-2xl py-4 font-black text-black shadow-neo transition-all">ENTRAR</button>
+        <div class="text-center text-xs text-gray-400">Digite qualquer e-mail/senha para testar</div>
+      </form>
+    </div>
+  </div>`;
+}
+
+function renderHome() {
+  const promoCards = state.promotions.map(p => {
+    const expired = p.expires_at && new Date(p.expires_at) < new Date();
+    const catStyle = getCatStyle(p.category);
+    const platform = detectPlatform(p.link);
+    
+    return `
+    <div class="bg-white rounded-2xl border-2 border-black overflow-hidden cursor-pointer card-hover transition-all ${expired ? 'opacity-60' : ''}" style="box-shadow:6px 6px 0px 0px #171717" onclick="navigate('detail','${p.promotion_id}')">
+      <div class="w-full h-44 bg-gradient-to-br from-gray-100 to-gray-200 flex items-center justify-center text-5xl relative">
+        <span>${getCatIcon(p.category)}</span>
+        <div class="absolute top-3 right-3 platform-badge px-2 py-1 rounded-full text-xs font-bold border border-black" style="background:${platform.bg}; color:${platform.text}">${platform.icon} ${platform.name}</div>
+      </div>
+      <div class="p-4">
+        <div class="flex items-center gap-2 mb-3 flex-wrap">
+          <span class="px-3 py-1 rounded-full text-xs font-extrabold border border-black" style="background:${catStyle.bg}; color:${catStyle.text}">${getCatIcon(p.category)} ${getCatName(p.category)}</span>
+          ${p.store ? `<span class="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 text-zinc-700 border border-zinc-300">🏬 ${p.store}</span>` : ''}
+        </div>
+        <h3 class="text-xl font-black text-black mb-2 line-clamp-2">${escapeHtml(p.title)}</h3>
+        ${p.description ? `<p class="text-sm text-zinc-600 mb-3 line-clamp-2">${escapeHtml(p.description)}</p>` : ''}
+        <div class="flex items-center justify-between mt-2">
+          ${p.price ? `<div class="bg-[#BEF264] px-4 py-2 rounded-xl border-2 border-black font-black text-lg">R$ ${p.price.toFixed(2)}</div>` : '<div></div>'}
+          <button onclick="event.stopPropagation();window.open('${p.link}','_blank')" class="flex items-center gap-2 px-4 py-2 bg-white border-2 border-black rounded-full font-bold text-sm hover:bg-gray-50 transition">🔗 Visitar</button>
+        </div>
+        ${expired ? `<div class="mt-3 text-xs font-bold text-white bg-zinc-600 px-2 py-1 rounded-full inline-block">⏰ Expirado</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+
+  const catButtons = state.categories.map(c => {
+    const style = getCatStyle(c.category_id);
+    const isActive = state.selectedCategory === c.category_id;
+    return `<button onclick="filterByCategory('${c.category_id}')" class="px-4 py-2 rounded-full border-2 border-black font-bold text-sm whitespace-nowrap transition-all ${isActive ? '' : 'bg-white hover:bg-gray-50'}" style="${isActive ? `background:${style.bg};box-shadow:2px 2px 0px 0px #171717;color:${style.text}` : ''}">${c.icon} ${c.name}</button>`;
+  }).join('');
+
+  return `
+  <div class="min-h-screen bg-[#FDFBF7] pb-24">
+    <div class="max-w-7xl mx-auto px-5 py-6">
+      <div class="mb-6 flex gap-3">
+        <div class="flex-1 relative">
+          <input type="text" value="${state.searchQuery}" oninput="state.searchQuery=this.value" onkeypress="if(event.key==='Enter')handleSearch()" placeholder="Buscar ofertas em Shopee, Amazon, Shein, TikTok..." class="w-full pl-11 pr-4 py-3 bg-white border-2 border-black rounded-xl font-medium">
+          <span class="absolute left-4 top-1/2 -translate-y-1/2 text-xl">🔍</span>
+        </div>
+        <button onclick="handleSearch()" class="px-6 py-3 bg-[#BEF264] border-2 border-black rounded-xl font-black shadow-neo-sm">Buscar</button>
+      </div>
+      <div class="mb-6 flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
+        <button onclick="filterByCategory(null)" class="px-4 py-2 rounded-full border-2 border-black font-bold whitespace-nowrap ${state.selectedCategory === null ? 'bg-[#BEF264] shadow-neo-sm' : 'bg-white'}">✨ Todos</button>
+        ${catButtons}
+      </div>
+      ${state.promotions.length === 0 ? `<div class="text-center py-20"><span class="text-6xl">🛍️</span><p class="text-xl font-bold mt-4">Nenhuma oferta encontrada</p><p class="text-gray-500">Crie sua primeira promoção clicando em "Criar"</p></div>` : `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${promoCards}</div>`}
+    </div>
+  </div>`;
+}
+
+function renderAdd() {
+  return `
+  <div class="min-h-screen bg-[#FDFBF7] pb-24">
+    <div class="max-w-2xl mx-auto px-5 py-8">
+      <h2 class="text-3xl font-black mb-6">✨ Criar nova oferta</h2>
+      <form onsubmit="handleCreatePromo(event)" class="space-y-5">
+        <div><label class="block font-bold mb-1">Título *</label><input id="promo-title" value="${state.form.title}" oninput="state.form.title=this.value" type="text" placeholder="Ex: iPhone 15 Promoção" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl"></div>
+        <div><label class="block font-bold mb-1">Link da oferta *</label><input id="promo-link" value="${state.form.link}" oninput="state.form.link=this.value" type="url" placeholder="https://shopee.com.br/..." class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl"><div id="platform-preview" class="mt-2 inline-block px-3 py-1 rounded-full text-xs font-bold"></div></div>
+        <div><label class="block font-bold mb-1">Descrição</label><textarea oninput="state.form.description=this.value" rows="3" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl" placeholder="Descreva a oferta...">${state.form.description}</textarea></div>
+        <div class="grid grid-cols-2 gap-4"><div><label class="block font-bold mb-1">Preço (R$)</label><input value="${state.form.price}" oninput="state.form.price=this.value" type="number" step="0.01" placeholder="99,90" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl"></div><div><label class="block font-bold mb-1">Loja</label><input value="${state.form.store}" oninput="state.form.store=this.value" placeholder="Shopee, Amazon..." class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl"></div></div>
+        <div><label class="block font-bold mb-1">Categoria</label><select oninput="state.form.category=this.value" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl">${state.categories.map(c => `<option value="${c.category_id}" ${state.form.category === c.category_id ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join('')}</select></div>
+        <div><label class="block font-bold mb-1">Data de expiração</label><input value="${state.form.expiresAt}" oninput="state.form.expiresAt=this.value" type="date" class="w-full px-4 py-3 bg-white border-2 border-black rounded-xl"></div>
+        ${state.error ? `<div class="bg-red-100 border-2 border-red-600 rounded-xl p-3 text-red-800 font-semibold text-sm">${state.error}</div>` : ''}
+        <button type="submit" class="w-full bg-[#BEF264] border-2 border-black rounded-2xl py-4 font-black text-black shadow-neo transition-all">🚀 Publicar Oferta</button>
+      </form>
+    </div>
+  </div>`;
+}
+
+function renderProfile() {
+  const userPromos = state.myPromotions.map(p => {
+    const platform = detectPlatform(p.link);
+    return `
+    <div class="bg-white rounded-xl border-2 border-black p-4 flex justify-between items-center">
+      <div><h3 class="font-black">${escapeHtml(p.title)}</h3><div class="flex gap-2 mt-1"><span class="text-xs px-2 py-0.5 rounded-full" style="background:${platform.bg}">${platform.icon} ${platform.name}</span>${p.price ? `<span class="text-xs font-bold">R$ ${p.price.toFixed(2)}</span>` : ''}</div></div>
+      <div class="flex gap-2"><button onclick="navigate('detail','${p.promotion_id}')" class="px-3 py-1 bg-blue-500 text-white rounded-lg text-sm font-bold">Ver</button><button onclick="deletePromo('${p.promotion_id}')" class="px-3 py-1 bg-red-500 text-white rounded-lg text-sm font-bold">Excluir</button></div>
+    </div>`;
+  }).join('');
+  
+  return `
+  <div class="min-h-screen bg-[#FDFBF7] pb-24">
+    <div class="max-w-3xl mx-auto px-5 py-8">
+      <div class="bg-white rounded-2xl border-2 border-black p-6 mb-8 shadow-neo-sm">
+        <div class="flex items-center gap-4"><div class="w-16 h-16 bg-[#BEF264] rounded-full flex items-center justify-center text-2xl font-black">${state.user?.name?.charAt(0).toUpperCase() || 'U'}</div><div><h2 class="text-2xl font-black">${state.user?.name || 'Usuário'}</h2><p class="text-gray-500">${state.user?.email || ''}</p></div></div>
+      </div>
+      <div class="flex justify-between items-center mb-4"><h3 class="text-xl font-black">Minhas Ofertas (${state.myPromotions.length})</h3><button onclick="navigate('add')" class="px-4 py-2 bg-[#BEF264] rounded-xl font-bold border border-black">+ Nova</button></div>
+      <div class="space-y-3">${userPromos || '<div class="text-center py-10 text-gray-500">Você ainda não criou nenhuma oferta</div>'}</div>
+    </div>
+  </div>`;
+}
+
+function renderDetail() {
+  const p = state.currentPromotion;
+  if (!p) return '<div class="p-10 text-center">Carregando...</div>';
+  
+  const expired = p.expires_at && new Date(p.expires_at) < new Date();
+  const catStyle = getCatStyle(p.category);
+  const platform = detectPlatform(p.link);
+  
+  return `
+  <div class="min-h-screen bg-[#FDFBF7] pb-24">
+    <div class="max-w-3xl mx-auto px-5 py-8">
+      <button onclick="navigate('home')" class="mb-6 flex items-center gap-2 text-black font-bold">← Voltar</button>
+      <div class="bg-white rounded-2xl border-2 border-black overflow-hidden shadow-neo">
+        <div class="h-64 bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center text-7xl">${getCatIcon(p.category)}</div>
+        <div class="p-6">
+          <div class="flex gap-2 mb-4 flex-wrap">
+            <span class="px-3 py-1 rounded-full text-sm font-extrabold border border-black" style="background:${catStyle.bg}; color:${catStyle.text}">${getCatIcon(p.category)} ${getCatName(p.category)}</span>
+            <span class="px-3 py-1 rounded-full text-sm font-bold border border-black" style="background:${platform.bg}; color:${platform.text}">${platform.icon} ${platform.name}</span>
+            ${p.store ? `<span class="px-3 py-1 rounded-full text-sm font-bold bg-zinc-100 border border-zinc-300">🏬 ${p.store}</span>` : ''}
+          </div>
+          <h1 class="text-3xl font-black mb-4">${escapeHtml(p.title)}</h1>
+          ${p.description ? `<p class="text-gray-700 mb-6 text-lg">${escapeHtml(p.description)}</p>` : ''}
+          ${p.price ? `<div class="text-4xl font-black text-green-700 mb-6">R$ ${p.price.toFixed(2)}</div>` : ''}
+          ${expired ? `<div class="bg-red-100 border-2 border-red-500 rounded-xl p-3 mb-6 text-red-700 font-bold">⏰ Esta oferta expirou</div>` : ''}
+          <a href="${p.link}" target="_blank" class="block w-full text-center bg-[#BEF264] border-2 border-black rounded-2xl py-4 font-black text-black shadow-neo transition-all hover:translate-x-0.5">🔗 Aproveitar Oferta →</a>
+          ${p.expires_at ? `<p class="text-center text-sm text-gray-500 mt-4">⏰ Expira em: ${new Date(p.expires_at).toLocaleDateString('pt-BR')}</p>` : ''}
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+// Initialize
+loadFromLocalStorage();
+render();
+</script>
+</body>
+</html>
